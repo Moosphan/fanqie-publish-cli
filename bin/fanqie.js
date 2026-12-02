@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
+import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { resolve, join } from "node:path";
@@ -30,10 +31,22 @@ const help = [
   "  report JOB [--format table|json|csv] [--json]",
   "  resolve JOB --chapter N --as done|retry [--json]",
   "login 登录账号。作品资料文件示例见 examples/book.json。",
+  "  books create --example / books update --example   输出可编辑的 JSON 模板",
+  "  help json   查看输入字段、任务文件和各命令的 JSON 返回示例",
   "plan 在本地生成含正文的计划，默认 fill。时间按北京时间。run 可恢复同一任务。",
   "FANQIE_HOME 设置账号数据目录；FANQIE_BROWSER_CHANNEL 可设 chrome 或 msedge。",
 ].join("\n");
 const editableFields = ["cover", "synopsis", "protagonist", "protagonist2"];
+const bookExamples = {
+  "books create": "book.json",
+  "books update": "patch.json",
+};
+async function readExample(cmd) {
+  return readFile(
+    new URL("../examples/" + bookExamples[cmd], import.meta.url),
+    "utf8",
+  );
+}
 const writeOptions = ["file", "confirm", "headless", "json"];
 const specs = {
   plan: ["book", "out", "mode", "ai", "from", "to", "date", "times", "json"],
@@ -156,6 +169,49 @@ async function main() {
     return console.log(
       createRequire(import.meta.url)("../package.json").version,
     );
+  if (cmd === "help" && args.length === 1 && args[0] === "json") {
+    process.stdout.write(
+      await readFile(new URL("../docs/json.md", import.meta.url), "utf8"),
+    );
+    return;
+  }
+  if (Object.hasOwn(bookExamples, cmd)) {
+    if (args.includes("--example")) {
+      if (args.length !== 1)
+        throw Error("--example 单独使用，只输出 JSON 模板");
+      process.stdout.write(await readExample(cmd));
+      return;
+    }
+    if (args.includes("--help") || args.includes("-h")) {
+      const creating = cmd === "books create";
+      const call = "fanqie-publish-cli " + cmd;
+      const file = bookExamples[cmd];
+      console.log(
+        [
+          call +
+            (creating ? "" : " --book ID") +
+            " --file " +
+            file +
+            " [--confirm] [--headless] [--json]",
+          creating
+            ? "必填 title（书名）、contractMode（serial 或 completed）。"
+            : "从 cover、protagonist、protagonist2、synopsis 中至少填写一项。作品 ID 通过 --book 指定。",
+          "保存示例：" + call + " --example > " + file,
+          "文件内容：",
+          (await readExample(cmd)).trimEnd(),
+          "预览：" +
+            call +
+            (creating ? "" : " --book 123") +
+            " --file " +
+            file +
+            " --json",
+          "核对后加 --confirm 提交。完整字段与返回示例见 fanqie-publish-cli help json。",
+          "直接传参的选项见 fanqie-publish-cli --help。",
+        ].join("\n"),
+      );
+      return;
+    }
+  }
   if (
     !cmd ||
     ["--help", "-h", "help", "books"].includes(cmd) ||

@@ -1,6 +1,6 @@
 {
   "name": "fanqie-publish-cli",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Import, schedule and submit local chapters to the Fanqie author console.",
   "type": "module",
   "license": "MIT",

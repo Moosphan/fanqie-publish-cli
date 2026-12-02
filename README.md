@@ -17,7 +17,7 @@ npx playwright install chromium
 fanqie-publish-cli books create --file examples/book.json
 ```
 
-也可以从 [GitHub Releases](https://github.com/Moosphan/fanqie-publish-cli/releases) 下载安装包，用 `npm install -g ./fanqie-publish-cli-0.3.0.tgz` 安装。使用本机 Chrome 时可设置 `FANQIE_BROWSER_CHANNEL=chrome`。
+也可以从 [GitHub Releases](https://github.com/Moosphan/fanqie-publish-cli/releases) 下载安装包，用 `npm install -g ./fanqie-publish-cli-0.3.1.tgz` 安装。使用本机 Chrome 时可设置 `FANQIE_BROWSER_CHANNEL=chrome`。
 
 ## 功能与命令
 
@@ -31,6 +31,22 @@ fanqie-publish-cli books create --file examples/book.json
 | 查报告、导出 CSV | `fanqie-publish-cli report serial.job.json --json`、`fanqie-publish-cli report serial.job.json --format csv > report.csv` |
 | 记录人工核对结果 | `fanqie-publish-cli resolve serial.job.json --chapter 2 --as done` |
 | 查参数与版本 | `fanqie-publish-cli --help`、`fanqie-publish-cli --version` |
+
+### 怎么准备 JSON
+
+只有建书和资料补录需要自己准备资料文件，也可以直接传命令行参数。全局安装后，在任意目录运行以下命令即可拿到模板并离线预览：
+
+```sh
+fanqie-publish-cli books create --example > book.json
+fanqie-publish-cli books create --file book.json --json
+
+fanqie-publish-cli books update --example > patch.json
+fanqie-publish-cli books update --book 123 --file patch.json --json
+```
+
+最简建书文件是 `{"title":"钟楼来信","contractMode":"completed"}`。只改第二主角的文件是 `{"protagonist2":"林舟"}`。示例书号 `123` 用于预览，提交时换成自己的书号。
+
+章节任务文件由 `plan --out serial.job.json` 自动生成，供 `run`、`report` 和 `resolve` 读取。`--json` 让命令以 JSON 打印结果。每个字段的类型、必填条件、分组标签写法及各命令返回示例见 [JSON 格式手册](docs/json.md)，也可在终端运行 `fanqie-publish-cli help json`。
 
 ### 登录与切换账号
 
