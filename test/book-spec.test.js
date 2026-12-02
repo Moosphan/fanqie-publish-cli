@@ -177,3 +177,48 @@ test("rejects size, dimensions, renamed text, and plausible headers with truncat
     await assert.rejects(loadBookSpec({ cover: path }, "update"), pattern);
   }
 });
+
+test("pure field flags preserve all tag groups and share JSON validation", async (t) => {
+  const fields = {
+    ...minimal,
+    "reading-category": ["女频悬疑"],
+    "reading-theme": ["悬疑，古代"],
+    "reading-role": ["记者", "医生"],
+    "reading-plot": ["破案"],
+    "content-plot": ["推理"],
+    "content-emotion": ["救赎"],
+    "content-character": ["记者"],
+    "content-worldview": ["现代"],
+  };
+  const spec = await loadBookSpec(fields, "create");
+  assert.deepEqual(spec.readingTags, {
+    category: "女频悬疑",
+    theme: ["悬疑", "古代"],
+    role: ["记者", "医生"],
+    plot: ["破案"],
+  });
+  assert.deepEqual(spec.contentTags, {
+    plot: ["推理"],
+    emotion: ["救赎"],
+    character: ["记者"],
+    worldview: ["现代"],
+  });
+  await assert.rejects(
+    loadBookSpec({ ...fields, "reading-tags": "悬疑" }, "create"),
+    /readingTags/,
+  );
+  await assert.rejects(
+    loadBookSpec({ ...fields, "reading-category": ["甲", "乙"] }, "create"),
+    /reading-category/,
+  );
+  await assert.rejects(
+    loadBookSpec({ ...fields, "content-worldview": ["甲,乙"] }, "create"),
+    /最多/,
+  );
+  const dir = await folder(t);
+  const file = await specFile(dir, { contentTags: { plot: ["推理"] } });
+  await assert.rejects(
+    loadBookSpec({ ...fields, file }, "create"),
+    /contentTags/,
+  );
+});

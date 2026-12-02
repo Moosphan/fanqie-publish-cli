@@ -84,7 +84,32 @@ test("CLI workflow against a local author console, including repeat and resume",
   assert.equal((await cli(...create)).status, "preview");
   assert.equal(site.requests, beforePreview);
   assert.equal(site.books.length, 0);
-  const created = await cli(...create, "--headless", "--confirm");
+  const created = await cli(
+    "books",
+    "create",
+    "--title",
+    metadata.title,
+    "--contract-mode",
+    metadata.contractMode,
+    "--channel",
+    metadata.channel,
+    "--protagonist",
+    metadata.protagonist,
+    "--protagonist2",
+    metadata.protagonist2,
+    "--synopsis",
+    metadata.synopsis,
+    "--cover",
+    join(metadataDirectory, metadata.cover),
+    "--reading-category",
+    "女频悬疑",
+    "--reading-theme",
+    "悬疑",
+    "--content-plot",
+    "推理",
+    "--headless",
+    "--confirm",
+  );
   assert.equal(created.status, "created");
   const { book } = created;
   assert.deepEqual(book, { id: "7288888888888888889", title: metadata.title });
@@ -123,7 +148,20 @@ test("CLI workflow against a local author console, including repeat and resume",
   );
   assert.equal(site.updateCount, 0);
   assert.deepEqual(site.metadata.get(book.id), stored);
-  const updated = await cli(...update(book.id), "--headless", "--confirm");
+  const updated = await cli(
+    "books",
+    "update",
+    "--book",
+    book.id,
+    "--protagonist2",
+    patch.protagonist2,
+    "--synopsis",
+    patch.synopsis,
+    "--cover",
+    join(metadataDirectory, patch.cover),
+    "--headless",
+    "--confirm",
+  );
   assert.equal(updated.status, "updated");
   assert.deepEqual(updated.book, book);
   assert.equal(site.updateCount, 1);

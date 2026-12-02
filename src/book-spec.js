@@ -14,6 +14,16 @@ const flags = {
   "content-tags": "contentTags",
 };
 const createFields = new Set(Object.values(flags));
+export const groupedTagFlags = {
+  "reading-category": ["readingTags", "category"],
+  "reading-theme": ["readingTags", "theme"],
+  "reading-role": ["readingTags", "role"],
+  "reading-plot": ["readingTags", "plot"],
+  "content-plot": ["contentTags", "plot"],
+  "content-emotion": ["contentTags", "emotion"],
+  "content-character": ["contentTags", "character"],
+  "content-worldview": ["contentTags", "worldview"],
+};
 const updateFields = new Set([
   "cover",
   "synopsis",
@@ -123,8 +133,20 @@ export async function loadBookSpec(values, action) {
     }
   }
 
+  const grouped = {};
   for (const [flag, value] of Object.entries(values)) {
     if (flag === "file") continue;
+    if (Object.hasOwn(groupedTagFlags, flag)) {
+      const [key, group] = groupedTagFlags[flag];
+      const parts = [value]
+        .flat()
+        .flatMap((entry) => requiredText(entry, "--" + flag).split(/[,，]/));
+      if (group === "category" && parts.length !== 1)
+        throw Error("--reading-category 只能指定一个主分类");
+      grouped[key] ??= {};
+      grouped[key][group] = group === "category" ? parts[0] : parts;
+      continue;
+    }
     if (!Object.hasOwn(flags, flag)) throw Error("未知参数 --" + flag);
     const key = flags[flag];
     if (Object.hasOwn(data, key))
@@ -133,6 +155,11 @@ export async function loadBookSpec(values, action) {
       key === "readingTags" || key === "contentTags"
         ? requiredText(value, "--" + flag).split(/[,，]/)
         : value;
+  }
+  for (const [key, groups] of Object.entries(grouped)) {
+    if (Object.hasOwn(data, key))
+      throw Error(key + " 的分组参数与资料文件或标签简写重复指定");
+    data[key] = groups;
   }
 
   const allowed = action === "create" ? createFields : updateFields;

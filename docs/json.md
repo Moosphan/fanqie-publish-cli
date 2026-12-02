@@ -1,5 +1,7 @@
 # 命令行里的 JSON 怎么用
 
+建书和补录也支持直接传字段。例如 `books create --title 钟楼来信 --contract-mode completed --channel female --reading-category 女频悬疑 --content-plot 推理`，或 `books update --book 123 --protagonist2 林舟`。完整参数见对应子命令的 `--help`。
+
 | 遇到的命令 | 文件由谁准备 | 用在哪里 |
 | --- | --- | --- |
 | `books create --file book.json` | 作者填写建书资料，可用 `books create --example` 生成模板 | 读取书名、签约模式及选填资料 |
@@ -48,7 +50,7 @@ fanqie-publish-cli books create --file book.json --json
 }
 ```
 
-简写也接受 `"readingTags": ["女频悬疑", "悬疑"]` 或 `"contentTags": ["推理"]`，最多分别为 7、11 项。同名选项用分组对象指定。每个列表内的标签须唯一。
+简写也接受 `"readingTags": ["女频悬疑", "悬疑"]` 或 `"contentTags": ["推理"]`，最多分别为 7、11 项。同名选项可用分组对象或对应的命令行分组参数指定。每套标签只选一种写法，例如 `--reading-tags` 与 `--reading-theme` 不能混用，文件里的 `readingTags` 与命令行阅读标签参数也不能重复指定。每个列表内的标签须唯一。
 
 可选字段暂时不填就省略该键。CLI 读取标准 JSON，键和字符串使用双引号。命令行参数用 `--contract-mode`，文件内写 `contractMode`。同一字段只能指定一次，例如文件已经有 `cover` 时，再传 `--cover` 会报错。离线预览通过后，实际提交还要满足当前账号的表单要求。
 

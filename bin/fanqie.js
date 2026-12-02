@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { resolve, join } from "node:path";
 import { importChapters, scheduleTimes } from "../src/manuscript.js";
+import { groupedTagFlags, loadBookSpec } from "../src/book-spec.js";
 import {
   newJob,
   loadJob,
@@ -15,13 +16,23 @@ import {
   withBrowser,
 } from "../src/jobs.js";
 
+const directCreate =
+  "fanqie-publish-cli books create --title 钟楼来信 --contract-mode completed";
+const directUpdate =
+  "fanqie-publish-cli books update --book 123 --protagonist2 林舟";
+const bookFieldHelp = [
+  "  --channel male|female  --protagonist 主角  --protagonist2 第二主角",
+  "  --synopsis 简介  --cover 图片路径  --activity 征文活动全名",
+  "  --reading-category 主分类  --reading-theme 主题  --reading-role 角色  --reading-plot 情节",
+  "  --content-plot 情节  --content-emotion 情感  --content-character 人设  --content-worldview 世界观",
+  "  多个标签用逗号分隔或重复传对应分组参数。也可用 --reading-tags / --content-tags 传未分组的标签名。",
+];
 const help = [
   "fanqie-publish-cli · 番茄作家作品管理与章节发布",
   "  login [--book ID] [--json]",
   "  books list [--headless] [--json]",
-  "  books create --file book.json | --title 书名 --contract-mode serial|completed",
-  "       [--channel male|female] [--protagonist 主角] [--protagonist2 第二主角]",
-  "       [--synopsis 简介] [--cover 封面] [--activity 活动全名] [--reading-tags 标签,标签] [--content-tags 标签,标签]",
+  "  books create --title 书名 --contract-mode serial|completed （也可从 --file book.json 读取字段）",
+  ...bookFieldHelp,
   "  books update --book ID [--file patch.json] [--cover 封面] [--synopsis 简介]",
   "       [--protagonist 主角] [--protagonist2 第二主角]",
   "  books create / update 默认本地预览，可加 --confirm、--headless、--json。",
@@ -59,6 +70,7 @@ const specs = {
     "channel",
     "reading-tags",
     "content-tags",
+    ...Object.keys(groupedTagFlags),
     ...editableFields,
     ...writeOptions,
   ],
@@ -188,6 +200,13 @@ async function main() {
       const file = bookExamples[cmd];
       console.log(
         [
+          creating ? directCreate : directUpdate,
+          ...(creating
+            ? bookFieldHelp
+            : [
+                "  可更新 --cover 图片路径、--synopsis 简介、--protagonist 主角、--protagonist2 第二主角。",
+              ]),
+          "直接传字段可离线预览，加 --confirm 后提交。也可从文件读取：",
           call +
             (creating ? "" : " --book ID") +
             " --file " +
@@ -206,7 +225,6 @@ async function main() {
             file +
             " --json",
           "核对后加 --confirm 提交。完整字段与返回示例见 fanqie-publish-cli help json。",
-          "直接传参的选项见 fanqie-publish-cli --help。",
         ].join("\n"),
       );
       return;
@@ -224,6 +242,7 @@ async function main() {
     specs[cmd].map((k) => [
       k,
       {
+        multiple: Object.hasOwn(groupedTagFlags, k),
         type: ["json", "confirm", "headless"].includes(k)
           ? "boolean"
           : "string",
@@ -273,7 +292,6 @@ async function main() {
   if (cmd === "books create" || cmd === "books update") {
     const { book: id, confirm, json, headless, ...input } = v;
     const creating = cmd === "books create";
-    const { loadBookSpec } = await import("../src/book-spec.js");
     const spec = await loadBookSpec(input, creating ? "create" : "update");
     if (!confirm) {
       if (json)

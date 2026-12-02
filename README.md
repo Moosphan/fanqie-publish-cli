@@ -2,11 +2,11 @@
 
 # fanqie-publish-cli
 
-在终端管理番茄作家账号下的长篇作品。用一份 JSON 准备建书资料，用本地稿件生成发布计划，核对后再提交到作家后台。支持交互式浏览器登录，无需安装 Chrome 扩展。
+在终端管理番茄作家账号下的长篇作品。用命令行参数或 JSON 文件准备建书资料，用本地稿件生成发布计划，核对后再提交到作家后台。支持交互式浏览器登录，无需安装 Chrome 扩展。
 
 ## 安装与试用
 
-需要 Node.js 22+ 和 npm。以下命令从源码安装工具，用附带的作品资料体验离线预览。
+需要 Node.js 22+ 和 npm。以下命令从源码安装工具，在终端直接预览建书资料。
 
 ```sh
 git clone https://github.com/Moosphan/fanqie-publish-cli.git
@@ -14,17 +14,17 @@ cd fanqie-publish-cli
 npm ci
 npm link
 npx playwright install chromium
-fanqie-publish-cli books create --file examples/book.json
+fanqie-publish-cli books create --title 钟楼来信 --contract-mode completed
 ```
 
-也可以从 [GitHub Releases](https://github.com/Moosphan/fanqie-publish-cli/releases) 下载安装包，用 `npm install -g ./fanqie-publish-cli-0.3.1.tgz` 安装。使用本机 Chrome 时可设置 `FANQIE_BROWSER_CHANNEL=chrome`。
+也可以从 [GitHub Releases](https://github.com/Moosphan/fanqie-publish-cli/releases) 下载安装包，用 `npm install -g ./fanqie-publish-cli-0.4.0.tgz` 安装。使用本机 Chrome 时可设置 `FANQIE_BROWSER_CHANNEL=chrome`。
 
 ## 功能与命令
 
 | 用途 | 命令示例 |
 | --- | --- |
 | 登录与列书 | `fanqie-publish-cli login`、`fanqie-publish-cli books list --json` |
-| 创建长篇 | `fanqie-publish-cli books create --file examples/book.json` |
+| 创建长篇 | `fanqie-publish-cli books create --title 钟楼来信 --contract-mode completed` |
 | 补封面、简介或主角 | `fanqie-publish-cli books update --book BOOK_ID --cover ./封面.jpg` |
 | 导入稿件并规划章节 | `fanqie-publish-cli plan examples/chapters --book BOOK_ID --mode draft --out serial.job.json` |
 | 执行或续跑 | `fanqie-publish-cli run serial.job.json --confirm` |
@@ -32,9 +32,23 @@ fanqie-publish-cli books create --file examples/book.json
 | 记录人工核对结果 | `fanqie-publish-cli resolve serial.job.json --chapter 2 --as done` |
 | 查参数与版本 | `fanqie-publish-cli --help`、`fanqie-publish-cli --version` |
 
-### 怎么准备 JSON
+### 直接传字段
 
-只有建书和资料补录需要自己准备资料文件，也可以直接传命令行参数。全局安装后，在任意目录运行以下命令即可拿到模板并离线预览：
+以下两条命令都可离线预览。提交时先登录，用自己的书号替换示例书号 `123`，在原命令末尾加 `--confirm`。
+
+```sh
+fanqie-publish-cli books create --title 钟楼来信 --contract-mode completed \
+  --channel female --protagonist 陈音 --reading-category 女频悬疑 \
+  --reading-theme 悬疑 --content-plot 推理
+
+fanqie-publish-cli books update --book 123 --protagonist2 林舟
+```
+
+建书可追加 `--cover ./封面.jpg`、`--synopsis '作品简介'` 或 `--activity '活动全名'`。补录支持封面、简介、第一主角和第二主角，可以一次传多项。阅读标签的四组参数是 `--reading-category`、`--reading-theme`、`--reading-role`、`--reading-plot`；内容标签对应 `--content-plot`、`--content-emotion`、`--content-character`、`--content-worldview`。主分类只选一个；其他分组支持逗号分隔或重复传参，如 `--reading-theme 悬疑 --reading-theme 古代`。
+
+### 用 JSON 复用资料
+
+需要保存或复用同一套资料时，可以选择 JSON 文件。全局安装后，在任意目录运行以下命令即可拿到模板并离线预览：
 
 ```sh
 fanqie-publish-cli books create --example > book.json
@@ -83,7 +97,7 @@ fanqie-publish-cli books update --book BOOK_ID --protagonist2 林舟 --confirm
 | `contentTags` | `plot`、`emotion`、`character`、`worldview` 分别是情节、情感、人设、世界观数组，上限依次为 4、2、4、1。选项须匹配当前后台。 |
 | `activity` | 参赛时填页面显示的征文活动全名。未指定时清除建书表单中的预选活动。 |
 
-完整分组示例见 [examples/book.json](examples/book.json)。也可用 `--reading-tags` 和 `--content-tags` 传逗号分隔的标签；遇到同名标签请在 JSON 中指定分组。文件和参数可提供不同字段。更新仅接受封面、简介和两个主角名，具体可编辑范围由后台决定。0.2 用户升级后，创建作品需明确传入签约模式。建书回执缺失时先查作品列表，补录结果不明时先查作品信息。
+完整分组示例见 [examples/book.json](examples/book.json)。也可用 `--reading-tags` 和 `--content-tags` 传逗号分隔的标签；遇到同名标签可通过分组参数或 JSON 分组指定。文件和参数可提供不同字段。更新仅接受封面、简介和两个主角名，具体可编辑范围由后台决定。0.2 用户升级后，创建作品需明确传入签约模式。建书回执缺失时先查作品列表，补录结果不明时先查作品信息。
 
 ### 章节发布
 
