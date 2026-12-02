@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.job.json
+*.job.json.lock/
+.fanqie*/
+.DS_Store

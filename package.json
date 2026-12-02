@@ -1,0 +1,36 @@
+{
+  "name": "fanqie-publish-cli",
+  "version": "0.3.0",
+  "description": "Import, schedule and submit local chapters to the Fanqie author console.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "fanqie-publish-cli": "./bin/fanqie.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "docs",
+    "examples",
+    "test",
+    "README.md",
+    "LICENSE",
+    "skills"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "playwright": "^1.65.2",
+    "proper-lockfile": "^4.1.2",
+    "sharp": "^0.35.6",
+    "yauzl": "^3.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moosphan/fanqie-publish-cli.git"
+  }
+}
