@@ -134,12 +134,22 @@ export async function runJob(path, settings, confirmed, progress) {
     if (job.mode !== "fill" && !confirmed)
       throw Error("提交前请添加 --confirm");
     if (job.profile && job.profile !== resolve(settings.profile))
-      throw Error("请使用该任务首次执行时的浏览器目录");
+      throw Error("请切回该任务绑定的账号和浏览器目录");
     if (
       job.chapters.some((c) => ["uncertain", "submitting"].includes(c.status))
     ) {
       throw Error("存在结果待核对的章节，请查看 report 并执行 resolve");
     }
+    if (settings.account)
+      progress(
+        "本地账号别名 " +
+          settings.account +
+          " · 作品 " +
+          (settings.currentBook?.id === job.book
+            ? settings.currentBook.title + " "
+            : "") +
+          job.book,
+      );
     const remaining = job.chapters.filter((c) => !done.has(c.status));
     if (!remaining.length) return job;
     await withBrowser(settings, async (browser) => {

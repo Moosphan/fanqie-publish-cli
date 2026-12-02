@@ -6,10 +6,10 @@
   "protagonist2": "林舟",
   "synopsis": "旧城钟楼每晚都会送来一封没有署名的信。修钟师陈音起初只想找到寄信人，却在一封封来信中，拼出了母亲失踪那一夜的经过。",
   "readingTags": {
-    "category": "女频悬疑",
-    "theme": ["悬疑"]
+    "category": "fr-category-001",
+    "theme": ["fr-theme-013"]
   },
   "contentTags": {
-    "plot": ["推理"]
+    "plot": ["ct-plot-118"]
   }
 }

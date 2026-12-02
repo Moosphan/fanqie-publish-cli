@@ -1,81 +1,143 @@
 import { readCoverFile } from "./book-spec.js";
+import {
+  isTagCode,
+  openTags,
+  readTagItems,
+  selectedChannel,
+  tagCode,
+  tagRows,
+} from "./catalog-codes.js";
 
-const tagRows = [
-  {
-    key: "readingTags",
-    row: "#selectRow .select-view",
-    label: "阅读标签",
-    groups: { category: "主分类", theme: "主题", role: "角色", plot: "情节" },
-  },
-  {
-    key: "contentTags",
-    row: "#activitySelectRow .select-view",
-    label: "内容标签",
-    groups: {
-      plot: "情节",
-      emotion: "情感",
-      character: "人设",
-      worldview: "世界观",
-    },
-  },
-];
+function matchTag(items, input, channel, definition, group) {
+  const matches = items.filter((item) => {
+    if (group && item.group !== group) return false;
+    if (!isTagCode(input)) return item.name === input;
+    return (
+      item.group &&
+      tagCode(channel, definition.key, item.group, item.name) === input
+    );
+  });
+  if (matches.length !== 1)
+    throw Error(
+      definition.label +
+        "找不到唯一选项 " +
+        [definition.groups[group], input].filter(Boolean).join(" / "),
+    );
+  return matches[0];
+}
 
-export async function chooseTags(page, spec) {
-  const selected = [];
-  for (const { key, row: selector, label, groups } of tagRows) {
-    const tags = spec[key];
+// A platform label can occur in several groups. Keep duplicate chips so we
+// can verify that clearing one occurrence preserves the other.
+async function displayedTags(row) {
+  return row.evaluate((el) =>
+    Array.from(el.querySelectorAll(".item-title, :scope > span"))
+      .map((chip) => chip.textContent.trim())
+      .filter((name) => name && name !== "请选择作品标签")
+      .sort(),
+  );
+}
+
+export async function chooseTags(page, spec, update = false) {
+  const checks = [];
+  let changed = false;
+  const channel = await selectedChannel(page);
+  for (const def of tagRows) {
+    const tags = spec[def.key];
+    if (!tags || (Array.isArray(tags) && !tags.length)) continue;
+    const row = page.locator(def.row);
+    const modal = await openTags(page, def);
+    const items = await readTagItems(modal, def);
+    const activeNames = items
+      .filter((item) => item.active)
+      .map((item) => item.name)
+      .sort();
+    if (
+      update &&
+      JSON.stringify(activeNames) !== JSON.stringify(await displayedTags(row))
+    )
+      throw Error(def.label + "原有标签回读不符，无法安全修改");
+    const groups = new Set();
+    const requested = new Set();
     const entries = Array.isArray(tags)
-      ? tags.map((tag) => [null, tag])
-      : Object.entries(tags || {}).flatMap(([key, values]) => {
-          if (!Object.hasOwn(groups, key)) throw Error("未知标签组 " + key);
-          return [values].flat().map((tag) => [groups[key], tag]);
-        });
-    if (!entries.length) continue;
-    const row = page.locator(selector);
-    await row.click();
-    const modal = page.locator(".arco-modal:visible").filter({
-      has: page.locator(".arco-modal-title").getByText(label, { exact: true }),
-    });
-    const choices = [];
-    const counts = new Map();
-    for (const [group, tag] of entries) {
-      const scope = group
-        ? modal.locator(".category-choose-section").filter({
-            has: page
-              .locator(".category-choose-section-title")
-              .and(page.getByText(group, { exact: true })),
-          })
-        : modal;
-      const choice = scope.locator(".category-choose-item").filter({
-        has: page.getByText(tag, { exact: true }),
-      });
-      await choice.waitFor().catch(() => {
-        throw Error(
-          label + "找不到唯一选项 " + [group, tag].filter(Boolean).join(" / "),
-        );
-      });
-      if (!(await choice.evaluate((el) => el.classList.contains("active"))))
-        await choice.click();
-      choices.push([choice, tag]);
-      counts.set(tag, (counts.get(tag) || 0) + 1);
-    }
-    selected.push([row, counts]);
-    for (const [choice, tag] of choices)
-      if (!(await choice.evaluate((el) => el.classList.contains("active"))))
-        throw Error(label + "选中状态不符 " + tag);
-    await modal.getByRole("button", { name: "确认", exact: true }).click();
-    await modal.waitFor({ state: "hidden" });
-  }
-  return async () => {
-    for (const [row, counts] of selected) {
-      for (const [tag, count] of counts) {
-        const displayed = row
-          .getByText(tag, { exact: true })
-          .filter({ visible: true });
-        if ((await displayed.count()) < count)
-          throw Error("标签回读不符 " + tag);
+      ? [[undefined, tags]]
+      : Object.entries(tags);
+    for (const [group, values] of entries) {
+      if (group && !Object.hasOwn(def.groups, group))
+        throw Error("未知标签组 " + group);
+      if (group) {
+        if (!items.some((item) => item.group === group))
+          throw Error(
+            def.label +
+              "找不到唯一选项 " +
+              def.groups[group] +
+              " / " +
+              [values].flat().join("、"),
+          );
+        groups.add(group);
+      }
+      for (const input of [values].flat()) {
+        const item = matchTag(items, input, channel, def, group);
+        if (update && !item.group) throw Error("无法核对原有标签分组");
+        if (requested.has(item.index)) throw Error("重复标签 " + input);
+        requested.add(item.index);
+        groups.add(item.group);
       }
     }
+    const expected = items.filter(
+      (item) =>
+        requested.has(item.index) ||
+        (item.active && !(update && groups.has(item.group))),
+    );
+    const choices = modal.locator(".category-choose-item");
+    const removing = items.filter(
+      (item) =>
+        update &&
+        item.active &&
+        groups.has(item.group) &&
+        !requested.has(item.index),
+    );
+    const adding = items.filter(
+      (item) => !item.active && requested.has(item.index),
+    );
+    for (const item of [...removing, ...adding])
+      await choices.nth(item.index).click();
+    changed ||= removing.length + adding.length > 0;
+    const actual = (await readTagItems(modal, def)).filter(
+      (item) => item.active,
+    );
+    const keys = (list) =>
+      JSON.stringify(list.map((item) => [item.group, item.name]).sort());
+    if (keys(actual) !== keys(expected))
+      throw Error(def.label + "选中状态不符");
+    await modal.getByRole("button", { name: "确认", exact: true }).click();
+    await modal.waitFor({ state: "hidden" });
+    const counts = new Map();
+    for (const item of expected)
+      counts.set(item.name, (counts.get(item.name) || 0) + 1);
+    for (const item of removing)
+      if (!counts.has(item.name)) counts.set(item.name, 0);
+    checks.push(async () => {
+      if (
+        update &&
+        JSON.stringify(await displayedTags(row)) !==
+          JSON.stringify(expected.map((item) => item.name).sort())
+      )
+        throw Error(def.label + "标签回读不符");
+      for (const [name, count] of counts)
+        if (
+          (await row
+            .getByText(name, { exact: true })
+            .filter({ visible: true })
+            .count()) !== count
+        )
+          throw Error("标签回读不符 " + name);
+    });
+  }
+  return {
+    changed,
+    verify: async () => {
+      for (const check of checks) await check();
+    },
   };
 }
 

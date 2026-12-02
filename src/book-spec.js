@@ -1,6 +1,8 @@
 import { open, readFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 
+import { isTagCode, validateTagCodes } from "./catalog-codes.js";
+
 const flags = {
   title: "title",
   "contract-mode": "contractMode",
@@ -29,6 +31,8 @@ const updateFields = new Set([
   "synopsis",
   "protagonist",
   "protagonist2",
+  "readingTags",
+  "contentTags",
 ]);
 const maxCoverBytes = 5 * 1024 * 1024;
 const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -52,7 +56,7 @@ function tagList(value, field, max) {
   return tags;
 }
 
-function normalizeTags(value, field) {
+function normalizeTags(value, field, action) {
   const reading = field === "readingTags";
   if (Array.isArray(value)) {
     if (!value.length) throw Error(field + " 须至少指定一个标签");
@@ -63,14 +67,19 @@ function normalizeTags(value, field) {
     ? { theme: 2, role: 2, plot: 2 }
     : { plot: 4, emotion: 2, character: 4, worldview: 1 };
   const groups = {};
-  if (reading)
+  if (reading && (action === "create" || Object.hasOwn(value, "category")))
     groups.category = requiredText(value.category, field + ".category");
   for (const [key, items] of Object.entries(value)) {
     if (reading && key === "category") continue;
     if (!Object.hasOwn(limits, key)) throw Error(field + " 未知标签组 " + key);
     groups[key] = tagList(items, field + "." + key, limits[key]);
   }
-  if (!reading && !Object.values(groups).some((items) => items.length))
+  if (
+    !Object.keys(groups).length ||
+    (action === "create" &&
+      !reading &&
+      !Object.values(groups).some((items) => items.length))
+  )
     throw Error(field + " 须至少指定一个标签");
   return groups;
 }
@@ -185,8 +194,15 @@ export async function loadBookSpec(values, action) {
     !["male", "female"].includes(data.channel)
   )
     throw Error("--channel 需为 male 或 female");
-  if (Object.hasOwn(data, "activity"))
+  if (Object.hasOwn(data, "activity")) {
     data.activity = requiredText(data.activity, "activity");
+    if (
+      isTagCode(data.activity) ||
+      (data.activity.startsWith("act-") &&
+        !/^act-[0-9a-f]{16}$/.test(data.activity))
+    )
+      throw Error("activity 活动代号无效 " + data.activity);
+  }
   for (const key of ["protagonist", "protagonist2"]) {
     if (!Object.hasOwn(data, key)) continue;
     data[key] = requiredText(data[key], key);
@@ -201,7 +217,9 @@ export async function loadBookSpec(values, action) {
       throw Error("synopsis 长度须为 50 至 500 字");
   }
   for (const key of ["readingTags", "contentTags"]) {
-    if (Object.hasOwn(data, key)) data[key] = normalizeTags(data[key], key);
+    if (!Object.hasOwn(data, key)) continue;
+    data[key] = normalizeTags(data[key], key, action);
+    validateTagCodes(data[key], key, data.channel);
   }
   if (Object.hasOwn(data, "cover")) {
     requiredText(data.cover, "cover");

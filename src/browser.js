@@ -23,14 +23,16 @@ export async function openBrowser({
     if (!/^\d+$/.test(book)) throw Error("无效作品 ID");
     return origin + "/main/writer/chapter-manage/" + book;
   }
-  function verify(url) {
-    const actual = new URL(page.url()),
-      expected = new URL(url);
-    if (
-      actual.origin !== expected.origin ||
-      actual.pathname.replace(/\/$/, "") !==
-        expected.pathname.replace(/\/$/, "")
-    )
+  function verify(url, actualUrl = page.url()) {
+    const actual = new URL(actualUrl);
+    const expected = new URL(url);
+    const requested = expected.pathname.replace(/\/$/, "");
+    let pathname = actual.pathname.replace(/\/$/, "");
+    if (requested.startsWith("/main/writer/chapter-manage/")) {
+      // The console appends &bookTitle after loading the work.
+      pathname = pathname.split("&", 1)[0];
+    }
+    if (actual.origin !== expected.origin || pathname !== requested)
       throw Error("页面地址或作品 ID 不符，请先登录");
   }
   async function guard() {
@@ -315,11 +317,7 @@ export async function openBrowser({
           waitUntil: "domcontentloaded",
           timeout: 30000,
         });
-        if (
-          new URL(list.url()).pathname !== new URL(manage).pathname ||
-          new URL(list.url()).origin !== origin
-        )
-          throw Error("章节列表地址异常");
+        verify(manage, list.url());
         const evidence = await findInBook(list);
         if (verified(evidence))
           return {
@@ -340,6 +338,18 @@ export async function openBrowser({
   return {
     perform,
     listBooks: () => listBooks(page, origin),
+    async bookOptions(channel, selection) {
+      const { options } = await import("./catalog.js");
+      return options(page, origin, channel, selection);
+    },
+    async listChapters(book, options) {
+      const { listChapters } = await import("./online-chapters.js");
+      return listChapters(page, origin, book, options);
+    },
+    async updateDraft(book, chapter, options) {
+      const { updateDraft } = await import("./online-chapters.js");
+      return updateDraft(page, origin, book, chapter, options);
+    },
     async createBook(spec) {
       const existing = (await listBooks(page, origin)).find(
         (book) => book.title === spec.title,

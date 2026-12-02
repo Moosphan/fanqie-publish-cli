@@ -1,4 +1,5 @@
 import { chooseCover, chooseTags, fields } from "./book-form.js";
+import { activityCode, tagRows } from "./catalog-codes.js";
 import { setActivity } from "./activities.js";
 
 function verifyLocation(page, url) {
@@ -115,7 +116,7 @@ async function fillFields(page, spec, retainOthers) {
   };
 }
 
-async function chooseRadio(radio) {
+export async function chooseRadio(radio) {
   const label = radio.locator("xpath=ancestor::label[1]");
   await radio.waitFor({ state: "attached" });
   if (!(await radio.isEnabled())) throw Error("请求的表单选项不可用");
@@ -150,12 +151,7 @@ async function chooseMode(page, requested) {
   };
 }
 
-export async function createBook(page, origin, spec) {
-  if (
-    !["serial", "completed"].includes(spec.contractMode) ||
-    !spec.title?.trim()
-  )
-    throw Error("建书需要书名和明确的签约模式");
+export async function openCreateForm(page, origin) {
   const url = new URL("/main/writer/create", origin);
   await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 30000 });
   verifyLocation(page, url);
@@ -163,8 +159,24 @@ export async function createBook(page, origin, spec) {
     .locator(".arco-modal:visible")
     .filter({ hasText: "签约模式说明" })
     .getByRole("button", { name: "知道了", exact: true });
-  await guide.or(fields(page).title).first().waitFor();
+  await guide
+    .or(fields(page).title)
+    .first()
+    .waitFor()
+    .catch(() => {
+      throw Error("无法打开创建作品表单，请核对账号或运行 login");
+    });
   if (await guide.isVisible()) await guide.click();
+  return url;
+}
+
+export async function createBook(page, origin, spec) {
+  if (
+    !["serial", "completed"].includes(spec.contractMode) ||
+    !spec.title?.trim()
+  )
+    throw Error("建书需要书名和明确的签约模式");
+  const url = await openCreateForm(page, origin);
   const verifyMode = await chooseMode(page, spec.contractMode);
   let channel;
   if (spec.channel) {
@@ -178,11 +190,22 @@ export async function createBook(page, origin, spec) {
     await chooseRadio(channel);
   }
   const textFields = await fillFields(page, spec, false);
-  const verifyTags = await chooseTags(page, spec);
+  const tags = await chooseTags(page, spec);
   const verifyCover = spec.cover && (await chooseCover(page, spec.cover));
-  const verifyActivity = await setActivity(page, spec.activity);
+  let activity = spec.activity;
+  if (activity?.startsWith("act-")) {
+    const names = await page
+      .locator(".create-activity:visible .essay-activity-item-info-link-name")
+      .allTextContents();
+    const matches = names
+      .map((s) => s.trim())
+      .filter((name) => activityCode(name) === activity);
+    if (matches.length !== 1) throw Error("找不到唯一的活动代号 " + activity);
+    activity = matches[0];
+  }
+  const verifyActivity = await setActivity(page, activity);
   await textFields.verify();
-  await verifyTags();
+  await tags.verify();
   if (verifyCover) await verifyCover();
   await verifyMode();
   if (channel && !(await channel.isChecked())) throw Error("频道回读不符");
@@ -198,10 +221,18 @@ export async function updateBook(page, origin, id, spec) {
   if (
     !Object.keys(spec).length ||
     Object.keys(spec).some(
-      (k) => !["protagonist", "protagonist2", "synopsis", "cover"].includes(k),
+      (k) =>
+        ![
+          "protagonist",
+          "protagonist2",
+          "synopsis",
+          "cover",
+          "readingTags",
+          "contentTags",
+        ].includes(k),
     )
   )
-    throw Error("仅可修改主角、简介和封面");
+    throw Error("仅可修改主角、简介、标签和封面");
   const url = new URL(
     "/main/writer/book-info/" +
       id +
@@ -214,21 +245,24 @@ export async function updateBook(page, origin, id, spec) {
   const button = page.getByRole("button", { name: "立即修改", exact: true });
   await button.waitFor();
   verifyLocation(page, url);
-  const tagRows = page.locator(
-    "#selectRow .select-view, #activitySelectRow .select-view",
-  );
-  const tagsBefore = await tagRows.allTextContents();
+  const retained = tagRows.filter(({ key }) => spec[key] === undefined);
+  const readRetained = () =>
+    Promise.all(
+      retained.map(({ row }) =>
+        page.locator(row.split(" ")[0]).allTextContents(),
+      ),
+    );
+  const tagsBefore = await readRetained();
+  const tags = await chooseTags(page, spec, true);
   const textFields = await fillFields(page, spec, true);
   const verifyCover = spec.cover && (await chooseCover(page, spec.cover));
   await textFields.verify();
   if (verifyCover) await verifyCover();
-  if (
-    JSON.stringify(await tagRows.allTextContents()) !==
-    JSON.stringify(tagsBefore)
-  )
+  await tags.verify();
+  if (JSON.stringify(await readRetained()) !== JSON.stringify(tagsBefore))
     throw Error("原有标签回读不符");
   verifyLocation(page, url);
-  if (textFields.changed || verifyCover)
+  if (textFields.changed || verifyCover || tags.changed)
     await submitOnce(page, url, button, id);
   return { id };
 }

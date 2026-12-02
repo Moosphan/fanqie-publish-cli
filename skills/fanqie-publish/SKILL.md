@@ -1,16 +1,20 @@
 ---
 name: fanqie-publish
-description: 使用 fanqie-publish-cli 操作番茄作家长篇后台。适用于查看本人作品、新建作品、补封面和简介，以及把本地稿件存草稿、立即提交或定时发布。
+description: 使用 fanqie-publish-cli 管理番茄长篇账号和作品、查询分类代号、建书或修改资料、核对线上章节和本地稿件、修改现有草稿、规划排期和提交章节。
 ---
 
 # 番茄长篇发布
 
-调用已安装的 `fanqie-publish-cli`，通过 `--json` 读取结果。以字符串保存书号。CLI 若缺失，引导用户按项目 README 安装。切换作者时复用其指定的 `FANQIE_HOME`；首次登录让作者在 `login` 打开的浏览器完成认证。
+调用已安装的 `fanqie-publish-cli`，加 `--json` 读取结果。书号和章节 ID 均按字符串处理。需要模板或字段定义时运行 `help json`。CLI 若缺失，按项目 README 安装。
 
-**定位作品。** 用 `books list --json` 在当前账号下匹配书名或书号。遇到多个匹配先让作者选定。区分预览、存草稿、立即发布和定时发布，沿用作者明确给出的操作与范围。
+**目标账号与作品。** 先读 `account current`。按用户指定切换本地别名 `account use 别名`，首次登录由作者在 `login` 打开的浏览器中认证。沿用作者指定的 `FANQIE_HOME`。用 `books list` 核对书名与 ID，重名时让作者选书号。用户要求设为默认作品时运行 `books use 书号或完整书名`。各账号分别记忆当前作品，单次任务可以显式指定 `--book ID`。
 
-**建书与补录。** 直接建书可运行 `books create --title 书名 --contract-mode completed --json`（签约模式取作者选择），分组标签如 `--reading-category`、`--content-plot`。单项补录可用 `books update --book ID --protagonist2 姓名 --json`。已有资料文件时用 `books create --file book.json --json` 或 `books update --book ID --file patch.json --json`。创建资料须有 `title` 和 `contractMode`（`serial` 或 `completed`），后者创建后锁定，请取作者明确选择。需要时加入 `channel`、`protagonist`、`protagonist2`、`synopsis`、`cover` 和 `activity`。阅读标签对象的键为 `category/theme/role/plot`，内容标签为 `plot/emotion/character/worldview`；主分类写字符串，其他分组写数组。补录文件仅填写本次要变更的封面、简介、第一或第二主角。用 JSON 序列化写资料文件，保存在本地；相对封面路径从该文件所在目录解析。核对预览及目标账号，只有用户已授权该项实际操作时，才为相同参数加 `--confirm`。
+**选分类与活动。** 从 `books options --channel male|female --json` 按频道、阅读或内容标签、具体分组取代号。征文活动需按目标主分类再查一次 `--category 主分类代号`。用 `--search` 缩小结果。离线准备资料加 `--offline`，账号的签约资格和活动用在线结果核对。`activities: null` 表示未取得可验证的活动列表。保留历史输入中的有效中文名称，新命令和资料优先传代号。
 
-**章节。** 用 `plan INPUT --book ID --mode MODE --out JOB --json` 创建任务，根据请求添加 `--from`、`--to`。定时提交使用北京时间，参数为 `--date YYYY-MM-DD --times HH:mm,HH:mm`。发布和排期需要按作者的实际声明传 `--ai yes|no`，缺失就询问。用 `report JOB --json` 核对章节、目标和排期。按用户授权执行 `run JOB`（草稿、立即发布和定时提交追加 `--confirm`）。从报告读取逐章结果；“已提交”表示已送达平台，审核结果由作家后台显示。
+**建书与补录。** 建书使用作者选择的签约模式（`serial` 或 `completed`）。先运行 `books create --title 书名 --contract-mode 模式`，或读 `--file book.json`。女频悬疑与推理情节的写法为 `--channel female --reading-category fr-category-001 --content-plot ct-plot-118`。JSON 中 `readingTags.category` 是单值，其他阅读组和内容组都是数组。补录使用 `books update --book ID`，只传本次变更的封面、简介、主角或标签组。每个显式标签组包含该组修改后的全部值。更新时从作品核对频道，签约锁定时向作者报告。离线预览后，按用户授权加 `--confirm` 实际提交。资料文件中的相对封面路径从文件所在目录解析。
 
-**中断。** 同一任务用原账号目录续跑。章节进入 `uncertain` 或 `submitting` 时，先核对平台，再根据实际情况运行 `resolve JOB --chapter N --as done|retry`。建书回执缺失先查作品列表，补录回执缺失先查该书的资料和审核状态。
+**核对已有章节。** 用 `chapters list --book ID` 查各分卷及草稿箱，可加 `--status draft` 等状态筛选。用 `chapters diff INPUT --book ID` 检查本地稿与线上章节。`ambiguous` 需核对重号候选，`bodyUnavailable` 只能报告正文尚未核对。作者要求修改现有草稿时，用 `drafts update --chapter N --from-file FILE --book ID` 在线读取前后版本，按授权加 `--confirm` 保存到原草稿。
+
+**规划及发布。** 用 `plan INPUT --book ID --mode MODE --out JOB --json` 创建任务，可加 `--from`、`--to` 指定章号范围。定时提交使用北京时间，指定 `--date YYYY-MM-DD --times HH:mm,HH:mm`。发布和排期需要作者实际声明的 `--ai yes|no`。用 `report JOB --json` 核对计划，或用 `schedule list --book ID --job JOB --days 14` 将同作品定时计划与后台排期合并，报告冲突、空档和时间未知的章节。按授权运行 `run JOB`，存草稿、立即提交和定时提交需加 `--confirm`。
+
+**续跑与回执。** 新计划绑定创建时的账号目录和作品。使用原账号续跑。遇到 `uncertain` 或 `submitting` 时，先核对平台，再用 `resolve JOB --chapter N --as done|retry` 登记结果。建书回执缺失先查作品列表，资料更新回执缺失先查该书的资料和审核状态。

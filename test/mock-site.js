@@ -258,7 +258,7 @@ export async function startMock({
         ? `<button role="tab" aria-selected="false" onclick="this.setAttribute('aria-selected','true');pub.hidden=true;drafts.hidden=false">草稿箱</button><div role="tabpanel" id="drafts" hidden>${rows(visibleRecords.filter((r) => r.status === "草稿"))}</div>`
         : "";
       return res.end(
-        '<h1>章节管理</h1><a href="/main/writer/' +
+        '<script>history.replaceState(null,"",location.pathname+"&测试作品")</script><h1>章节管理</h1><a href="/main/writer/' +
           management[1] +
           '/publish/?enter_from=newchapter">新建章节</a>' +
           draftTab +

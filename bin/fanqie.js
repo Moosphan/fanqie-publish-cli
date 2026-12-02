@@ -4,6 +4,16 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { resolve, join } from "node:path";
+import {
+  authorCommandSpecs,
+  runAuthorCommand,
+} from "../src/author-commands.js";
+import {
+  profileCommandSpecs,
+  getProfileContext,
+  runProfileCommand,
+  formatProfileResult,
+} from "../src/profiles.js";
 import { importChapters, scheduleTimes } from "../src/manuscript.js";
 import { groupedTagFlags, loadBookSpec } from "../src/book-spec.js";
 import {
@@ -22,19 +32,27 @@ const directUpdate =
   "fanqie-publish-cli books update --book 123 --protagonist2 林舟";
 const bookFieldHelp = [
   "  --channel male|female  --protagonist 主角  --protagonist2 第二主角",
-  "  --synopsis 简介  --cover 图片路径  --activity 征文活动全名",
-  "  --reading-category 主分类  --reading-theme 主题  --reading-role 角色  --reading-plot 情节",
+  "  --synopsis 简介  --cover 图片路径  --activity 活动代号",
+  "  --reading-category 主分类代号  --reading-theme 主题代号  --reading-role 角色代号  --reading-plot 情节代号",
   "  --content-plot 情节  --content-emotion 情感  --content-character 人设  --content-worldview 世界观",
-  "  多个标签用逗号分隔或重复传对应分组参数。也可用 --reading-tags / --content-tags 传未分组的标签名。",
+  "  用 books options --channel female --offline 查询代号，如 --reading-category fr-category-001。多个代号用逗号分隔或重复传分组参数。",
 ];
 const help = [
   "fanqie-publish-cli · 番茄作家作品管理与章节发布",
+  "  account use 本地别名 | account list | account current",
   "  login [--book ID] [--json]",
+  "  books use 书号或完整书名 | books current",
+  "  books options --channel male|female [--category 代号] [--search 关键字] [--offline] [--json]",
+  "  chapters list [--book ID] [--status draft|review|published|scheduled|rejected|unknown]",
+  "  chapters diff INPUT [--book ID]",
+  "  drafts update --chapter N --from-file FILE [--book ID] [--confirm]",
+  "  schedule list [--book ID] [--from YYYY-MM-DD] [--days 14] [--job JOB]",
+  "已选默认作品时可省略上述命令及 plan、books update 的 --book。在线查询支持 --headless、--json。",
   "  books list [--headless] [--json]",
   "  books create --title 书名 --contract-mode serial|completed （也可从 --file book.json 读取字段）",
   ...bookFieldHelp,
   "  books update --book ID [--file patch.json] [--cover 封面] [--synopsis 简介]",
-  "       [--protagonist 主角] [--protagonist2 第二主角]",
+  "       [--protagonist 主角] [--protagonist2 第二主角]，支持上述阅读及内容分组参数。",
   "  books create / update 默认本地预览，可加 --confirm、--headless、--json。",
   "  plan INPUT --book ID --out JOB [--mode fill|draft|publish|schedule] [--ai yes|no]",
   "       [--from N --to N] [--date YYYY-MM-DD --times HH:mm,HH:mm] [--json]",
@@ -60,6 +78,8 @@ async function readExample(cmd) {
 }
 const writeOptions = ["file", "confirm", "headless", "json"];
 const specs = {
+  ...authorCommandSpecs,
+  ...profileCommandSpecs,
   plan: ["book", "out", "mode", "ai", "from", "to", "date", "times", "json"],
   login: ["book", "json", "headless"],
   "books list": ["json", "headless"],
@@ -74,7 +94,14 @@ const specs = {
     ...editableFields,
     ...writeOptions,
   ],
-  "books update": ["book", ...editableFields, ...writeOptions],
+  "books update": [
+    "book",
+    "reading-tags",
+    "content-tags",
+    ...Object.keys(groupedTagFlags),
+    ...editableFields,
+    ...writeOptions,
+  ],
   run: ["confirm", "headless", "json"],
   report: ["format", "json"],
   resolve: ["chapter", "as", "json"],
@@ -174,8 +201,10 @@ function printBookSpec(spec) {
 async function main() {
   const [group, ...args] = process.argv.slice(2);
   const cmd =
-    group === "books" && args.length && !args[0].startsWith("-")
-      ? "books " + args.shift()
+    ["books", "account", "chapters", "drafts", "schedule"].includes(group) &&
+    args.length &&
+    !args[0].startsWith("-")
+      ? group + " " + args.shift()
       : group;
   if (cmd === "--version" || cmd === "-V")
     return console.log(
@@ -204,7 +233,7 @@ async function main() {
           ...(creating
             ? bookFieldHelp
             : [
-                "  可更新 --cover 图片路径、--synopsis 简介、--protagonist 主角、--protagonist2 第二主角。",
+                "  可更新封面、简介、主角、阅读与内容标签。用 books options 查询代号。",
               ]),
           "直接传字段可离线预览，加 --confirm 后提交。也可从文件读取：",
           call +
@@ -214,7 +243,7 @@ async function main() {
             " [--confirm] [--headless] [--json]",
           creating
             ? "必填 title（书名）、contractMode（serial 或 completed）。"
-            : "从 cover、protagonist、protagonist2、synopsis 中至少填写一项。作品 ID 通过 --book 指定。",
+            : "从 cover、protagonist、protagonist2、synopsis、readingTags、contentTags 中至少填写一项。",
           "保存示例：" + call + " --example > " + file,
           "文件内容：",
           (await readExample(cmd)).trimEnd(),
@@ -232,7 +261,16 @@ async function main() {
   }
   if (
     !cmd ||
-    ["--help", "-h", "help", "books"].includes(cmd) ||
+    [
+      "--help",
+      "-h",
+      "help",
+      "books",
+      "account",
+      "chapters",
+      "drafts",
+      "schedule",
+    ].includes(cmd) ||
     args.includes("--help") ||
     args.includes("-h")
   )
@@ -243,7 +281,7 @@ async function main() {
       k,
       {
         multiple: Object.hasOwn(groupedTagFlags, k),
-        type: ["json", "confirm", "headless"].includes(k)
+        type: ["json", "confirm", "headless", "offline"].includes(k)
           ? "boolean"
           : "string",
       },
@@ -254,17 +292,50 @@ async function main() {
     options,
     allowPositionals: true,
   });
-  if (
-    positionals.length !== (cmd === "login" || cmd.startsWith("books ") ? 0 : 1)
-  )
+  const takesArgument = [
+    "account use",
+    "books use",
+    "chapters diff",
+    "plan",
+    "run",
+    "report",
+    "resolve",
+  ].includes(cmd);
+  if (positionals.length !== (takesArgument ? 1 : 0))
     throw Error("参数数量错误，见 --help");
-  if (
-    (["plan", "books update"].includes(cmd) || v.book !== undefined) &&
-    !/^[1-9]\d*$/.test(v.book || "")
-  )
-    throw Error("--book 需要作家后台的数字作品 ID");
-  const config = settings(v.headless);
+  const config = await getProfileContext(settings(v.headless));
+  const needsBook = [
+    "plan",
+    "books update",
+    "chapters list",
+    "chapters diff",
+    "drafts update",
+    "schedule list",
+  ].includes(cmd);
+  if (needsBook) v.book ??= config.currentBook?.id;
+  if ((needsBook || v.book !== undefined) && !/^[1-9]\d*$/.test(v.book ?? ""))
+    throw Error("请用 --book 指定数字作品 ID，或先运行 books use 选择默认作品");
   const path = positionals[0];
+  if (Object.hasOwn(profileCommandSpecs, cmd)) {
+    const result = await runProfileCommand(cmd, path, config, () =>
+      withBrowser(config, (b) => b.listBooks()),
+    );
+    console.log(
+      v.json ? JSON.stringify(result) : formatProfileResult(cmd, result),
+    );
+    return;
+  }
+  if (!v.json && (needsBook || ["books create", "login"].includes(cmd))) {
+    const selected = config.currentBook;
+    const description = v.book
+      ? " · 作品 " +
+        (selected?.id === v.book ? selected.title + " " : "") +
+        v.book
+      : "";
+    console.error("本地账号别名 " + config.account + description);
+  }
+  if (Object.hasOwn(authorCommandSpecs, cmd))
+    return runAuthorCommand(cmd, v, path, config);
   let job;
   if (cmd === "login") {
     if (!v.headless && !v.json)
@@ -342,7 +413,13 @@ async function main() {
         : [];
     job = await newJob(
       v.out,
-      { book: v.book, mode, ai: v.ai ?? null, origin: config.origin },
+      {
+        book: v.book,
+        mode,
+        ai: v.ai ?? null,
+        origin: config.origin,
+        profile: resolve(config.profile),
+      },
       chapters.map((c, i) => ({
         ...c,
         scheduledAt: times[i] ?? null,

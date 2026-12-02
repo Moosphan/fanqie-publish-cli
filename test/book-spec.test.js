@@ -135,8 +135,6 @@ test("update accepts a single explicit field and rejects unsupported fields from
     "title",
     "channel",
     "contractMode",
-    "readingTags",
-    "contentTags",
     "activity",
     "__proto__",
   ]) {
@@ -220,5 +218,73 @@ test("pure field flags preserve all tag groups and share JSON validation", async
   await assert.rejects(
     loadBookSpec({ ...fields, file }, "create"),
     /contentTags/,
+  );
+});
+
+test("offline preview checks code existence, field, group and channel in grouped and flat tags", async (t) => {
+  const dir = await folder(t);
+  const invalid = [
+    { contentTags: ["ct-plot-999"] },
+    { readingTags: ["fr-category-999"] },
+    { readingTags: { category: "fr-theme-013" } },
+    { contentTags: { emotion: ["ct-plot-118"] } },
+    { readingTags: ["ct-plot-118"] },
+    { contentTags: ["fr-category-001"] },
+    { readingTags: ["fr-theme-013", "mr-category-001"] },
+    { readingTags: { category: "fr-category-001", theme: ["mr-theme-001"] } },
+    { readingTags: ["fr-unknown-x0123456789abcdef"] },
+    { readingTags: ["fr-theme-x01234"] },
+    { readingTags: ["fr-theme-x0123456789abcdeg"] },
+    { activity: "act-1234" },
+    { activity: "ct-plot-118" },
+    { readingTags: ["act-0123456789abcdef"] },
+  ];
+  for (const fields of invalid) {
+    const file = await specFile(dir, fields);
+    await assert.rejects(
+      loadBookSpec({ ...minimal, file }, "create"),
+      /代号|频道/,
+    );
+  }
+  for (const value of ["fr-category-001", "fr-category-x0123456789abcdef"]) {
+    await assert.rejects(
+      loadBookSpec(
+        { ...minimal, channel: "male", "reading-category": value },
+        "create",
+      ),
+      /频道/,
+    );
+  }
+  await assert.rejects(
+    loadBookSpec({ "reading-tags": "fr-role-017,mr-category-001" }, "update"),
+    /频道/,
+  );
+});
+
+test("accepts scoped live codes and legacy names with no implicit channel change", async () => {
+  const spec = await loadBookSpec(
+    {
+      ...minimal,
+      channel: "female",
+      activity: "act-0123456789abcdef",
+      "reading-tags": "fr-category-001,fr-theme-x0123456789abcdef,旧名称",
+      "content-plot": ["ct-plot-118", "ct-plot-x0123456789abcdef"],
+    },
+    "create",
+  );
+  assert.deepEqual(spec.readingTags, [
+    "fr-category-001",
+    "fr-theme-x0123456789abcdef",
+    "旧名称",
+  ]);
+  assert.deepEqual(spec.contentTags.plot, [
+    "ct-plot-118",
+    "ct-plot-x0123456789abcdef",
+  ]);
+  assert.deepEqual(
+    await loadBookSpec({ "reading-role": ["mr-role-001"] }, "update"),
+    {
+      readingTags: { role: ["mr-role-001"] },
+    },
   );
 });
