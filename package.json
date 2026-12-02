@@ -1,6 +1,6 @@
 {
   "name": "fanqie-publish-cli",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Import, schedule and submit local chapters to the Fanqie author console.",
   "type": "module",
   "license": "MIT",
@@ -18,9 +18,11 @@
     "test",
     "README.md",
     "LICENSE",
-    "skills"
+    "skills",
+    "scripts/generate-catalog-doc.js"
   ],
   "scripts": {
+    "docs:catalog": "node scripts/generate-catalog-doc.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {

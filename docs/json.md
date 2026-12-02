@@ -13,6 +13,8 @@
 
 ## 查可用代号
 
+[分类与标签代号对照表](catalog.md) 列出每个中文名称、对应代号及所属 JSON 字段。
+
 ```sh
 fanqie-publish-cli books options --channel female --offline --search 女频悬疑 --json
 fanqie-publish-cli books options --channel female --category fr-category-001 --json

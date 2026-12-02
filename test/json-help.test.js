@@ -37,3 +37,24 @@ test("installed help and both editable JSON templates work outside the project d
     );
   }
 });
+
+test("catalog help lists the shipped dictionary with every name and code exactly once", async () => {
+  const { default: dictionary } = await import("../src/catalog-data.json", {
+    with: { type: "json" },
+  });
+  const { stdout } = await exec(process.execPath, [cli, "help", "catalog"], {
+    cwd: tmpdir(),
+  });
+  const expected = Object.values(dictionary).flatMap((groups) =>
+    Object.values(groups).flatMap((group) => Object.entries(group)),
+  );
+  const listed = Array.from(
+    stdout.matchAll(/^\| (.+?) \| `((?:fr|mr|ct)-[^\s`]+)` \|$/gm),
+    ([, name, code]) => [code, name],
+  );
+  assert.deepEqual(listed, expected);
+  assert.equal(
+    stdout,
+    await readFile(new URL("../docs/catalog.md", import.meta.url), "utf8"),
+  );
+});

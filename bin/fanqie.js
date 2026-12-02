@@ -61,6 +61,7 @@ const help = [
   "  resolve JOB --chapter N --as done|retry [--json]",
   "login 登录账号。作品资料文件示例见 examples/book.json。",
   "  books create --example / books update --example   输出可编辑的 JSON 模板",
+  "  help catalog   离线查看全部分类、标签的中文名称与代号对照表",
   "  help json   查看输入字段、任务文件和各命令的 JSON 返回示例",
   "plan 在本地生成含正文的计划，默认 fill。时间按北京时间。run 可恢复同一任务。",
   "FANQIE_HOME 设置账号数据目录；FANQIE_BROWSER_CHANNEL 可设 chrome 或 msedge。",
@@ -210,9 +211,13 @@ async function main() {
     return console.log(
       createRequire(import.meta.url)("../package.json").version,
     );
-  if (cmd === "help" && args.length === 1 && args[0] === "json") {
+  if (
+    cmd === "help" &&
+    args.length === 1 &&
+    ["json", "catalog"].includes(args[0])
+  ) {
     process.stdout.write(
-      await readFile(new URL("../docs/json.md", import.meta.url), "utf8"),
+      await readFile(new URL(`../docs/${args[0]}.md`, import.meta.url), "utf8"),
     );
     return;
   }
@@ -235,6 +240,7 @@ async function main() {
             : [
                 "  可更新封面、简介、主角、阅读与内容标签。用 books options 查询代号。",
               ]),
+          "完整分类与标签代号对照表：fanqie-publish-cli help catalog",
           "直接传字段可离线预览，加 --confirm 后提交。也可从文件读取：",
           call +
             (creating ? "" : " --book ID") +

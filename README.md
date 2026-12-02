@@ -17,7 +17,7 @@ npx playwright install chromium
 fanqie-publish-cli books create --title 钟楼来信 --contract-mode completed
 ```
 
-也可以从 [GitHub Releases](https://github.com/Moosphan/fanqie-publish-cli/releases) 下载安装包，用 `npm install -g ./fanqie-publish-cli-0.5.0.tgz` 安装。使用本机 Chrome 时可设置 `FANQIE_BROWSER_CHANNEL=chrome`。
+也可以从 [GitHub Releases](https://github.com/Moosphan/fanqie-publish-cli/releases) 下载安装包，用 `npm install -g ./fanqie-publish-cli-0.5.1.tgz` 安装。使用本机 Chrome 时可设置 `FANQIE_BROWSER_CHANNEL=chrome`。
 
 ## 选择账号和作品
 
@@ -37,7 +37,9 @@ fanqie-publish-cli books current
 
 ## 用代号建书或更新分类
 
-先按频道查名称对应的代号。离线字典含女频阅读标签 182 项、男频阅读标签 154 项、共用内容标签 356 项。去掉 `--offline` 即可读取当前账号创建页开放的签约模式、标签和征文活动。征文资格受主分类影响，可以带上 `--category` 查询。
+按中文名查代号可直接浏览[分类与标签对照表](docs/catalog.md)，或跳到[女频主分类](docs/catalog.md#女频主分类)、[男频主分类](docs/catalog.md#男频主分类)、[共用内容情节](docs/catalog.md#共用内容情节)。已安装 CLI 时，运行 `fanqie-publish-cli help catalog` 可离线查看整表。
+
+下面的查询命令可以按关键词筛选。去掉 `--offline` 即可读取当前账号创建页开放的签约模式、标签和征文活动。征文资格受主分类影响，可以带上 `--category` 查询。
 
 ```sh
 fanqie-publish-cli books options --channel female --offline --search 悬疑
